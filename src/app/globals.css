@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --color-dandia-blue: #0A66C2;
+  --color-dandia-red: #E11D48;
+  --color-dandia-green: #10B981;
+}
+
 /* Base */
 *, *::before, *::after { box-sizing: border-box; }
 
