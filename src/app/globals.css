@@ -1,13 +1,55 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Layout and components follow the Mobivas reference
+ * (Outfit, pill buttons, 1.25rem cards, eyebrow labels, highlighted headlines,
+ * dotted dark bands), using Dandia's own palette:
+ *   brand  = Dandia blue (plays the role of Mobivas plum)
+ *   accent = Dandia red  (plays the role of Mobivas lime)
+ */
 @theme {
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #0A66C2;
+  --color-brand-700: #08549F;
+  --color-brand-900: #053565;
+  --color-brand-200: #C9DDF2;
+  --color-brand-100: #E6F0F9;
+  --color-brand-50: #F3F7FC;
+
+  --color-accent: #E12228;
+  --color-accent-600: #B81C21;
+  --color-accent-100: #FCE9E9;
+
+  --color-success: #2B9348;
+
+  --color-ink: #0F172A;
+  --color-muted: #556070;
+  --color-line: rgb(15 23 42 / 0.1);
+
+  /* kept for existing class names */
   --color-dandia-blue: #0A66C2;
-  --color-dandia-red: #E11D48;
-  --color-dandia-green: #10B981;
+  --color-dandia-red: #E12228;
+  --color-dandia-green: #2B9348;
+
+  --radius-card: 1.25rem;
+
+  --animate-float: dx-float 6s ease-in-out infinite;
+  --animate-float-late: dx-float 6s ease-in-out 1.8s infinite;
+  --animate-marquee: dx-marquee 45s linear infinite;
+
+  @keyframes dx-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  @keyframes dx-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
 }
 
 /* Base */
-*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
 
 html, body {
   width: 100%;
@@ -17,37 +59,247 @@ html, body {
 }
 
 body {
-  background-color: #F8FAFC;
-  color: #0F172A;
-  font-family: "Outfit", "Inter", system-ui, sans-serif;
+  background-color: var(--color-brand-50);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   line-height: 1.5;
 }
 
+h1, h2, h3, h4, h5 { letter-spacing: -0.025em; }
+
+::selection { background: var(--color-accent); color: #fff; }
+
 /* Subtle scrollbars */
-::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
 
-/* Table utility */
+/* Entrance + scroll reveal, CSS only. Like the reference site's sal.js failsafe, anything
+   not revealed by JS is forced visible after 2.5s, so content can never stay hidden. */
+.dx-rise { animation: dx-rise .7s cubic-bezier(.22,1,.36,1) var(--d, 0s) both; }
+@keyframes dx-rise { from { opacity: 0; transform: translateY(20px); } }
+.dx-reveal {
+  opacity: 0;
+  transform: translateY(var(--y, 24px));
+  transition: opacity .6s cubic-bezier(.22,1,.36,1) var(--d, 0s), transform .6s cubic-bezier(.22,1,.36,1) var(--d, 0s);
+  animation: dx-reveal 0s 2.5s forwards;
+}
+.dx-reveal.dx-in { opacity: 1; transform: none; }
+
+/* CMS-driven text: in the HTML from the start (fallback copy), hidden only while the CMS
+   request is in flight, and revealed after 3s regardless so it can never stay invisible. */
+.dx-cms { transition: opacity .5s ease, transform .5s ease; }
+.dx-pending { opacity: 0; transform: translateY(12px); animation: dx-reveal 0s 3s forwards; }
+@keyframes dx-reveal { to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .dx-cms { transition: none; }
+  .dx-rise { animation: none; }
+  .dx-reveal { opacity: 1; transform: none; transition: none; animation: none; }
+  .animate-float, .animate-float-late, .animate-marquee { animation: none; }
+}
+
+/* ── Marketing components ─────────────────────────────────────────────── */
+@layer components {
+  .dx-container {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 768px) { .dx-container { padding-inline: 2rem; } }
+
+  .dx-section { padding-block: 5rem; scroll-margin-top: 5rem; }
+  @media (min-width: 1024px) { .dx-section { padding-block: 7rem; } }
+
+  .dx-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-brand);
+  }
+  .dx-eyebrow::before {
+    content: "";
+    width: 1.75rem;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-accent);
+  }
+  .dx-eyebrow-light { color: #fff; }
+
+  .dx-h1 {
+    font-size: clamp(2.5rem, 5.5vw, 4.5rem);
+    line-height: 1.02;
+    font-weight: 700;
+    letter-spacing: -0.035em;
+  }
+  .dx-h2 {
+    font-size: clamp(2rem, 3.6vw, 3.125rem);
+    line-height: 1.06;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .dx-lead {
+    font-size: 1.125rem;
+    line-height: 1.7;
+    color: var(--color-muted);
+  }
+
+  /* Highlighted words inside a headline */
+  .dx-mark {
+    background: var(--color-accent);
+    color: #fff;
+    padding: 0 0.2em;
+    border-radius: 0.2em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .dx-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.875rem 1.5rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    border: 1.5px solid transparent;
+    transition: transform .2s ease, background-color .2s ease, color .2s ease, border-color .2s ease;
+  }
+  .dx-btn:hover { transform: translateY(-2px); }
+  .dx-btn:disabled { opacity: .7; cursor: not-allowed; transform: none; }
+  .dx-btn .dx-arrow { transition: transform .2s ease; }
+  .dx-btn:hover .dx-arrow { transform: translateX(3px); }
+  .dx-btn-sm { padding: 0.625rem 1.125rem; font-size: 0.875rem; }
+
+  .dx-btn-primary { background: var(--color-brand); color: #fff; }
+  .dx-btn-primary:hover { background: var(--color-brand-700); }
+  .dx-btn-accent { background: var(--color-accent); color: #fff; }
+  .dx-btn-accent:hover { background: var(--color-accent-600); }
+  .dx-btn-white { background: #fff; color: var(--color-brand); }
+  .dx-btn-white:hover { background: var(--color-brand-50); }
+  .dx-btn-ghost { border-color: var(--color-line); color: var(--color-ink); }
+  .dx-btn-ghost:hover { border-color: var(--color-brand); color: var(--color-brand); }
+  .dx-btn-outline-light { border-color: rgb(255 255 255 / .35); color: #fff; }
+  .dx-btn-outline-light:hover { background: #fff; color: var(--color-brand); border-color: #fff; }
+
+  .dx-card {
+    background: #fff;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+  }
+
+  /* Corner brackets in the accent colour; .dx-bracket-hover only shows them on hover */
+  .dx-bracket { position: relative; }
+  .dx-bracket::before, .dx-bracket::after {
+    content: "";
+    position: absolute;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-color: var(--color-accent);
+    border-style: solid;
+    pointer-events: none;
+    transition: width .35s ease, height .35s ease, opacity .35s ease;
+  }
+  .dx-bracket::before {
+    top: -1px; left: -1px;
+    border-width: 4px 0 0 4px;
+    border-top-left-radius: var(--radius-card);
+  }
+  .dx-bracket::after {
+    bottom: -1px; right: -1px;
+    border-width: 0 4px 4px 0;
+    border-bottom-right-radius: var(--radius-card);
+  }
+  .dx-bracket:hover::before, .dx-bracket:hover::after { width: 4.5rem; height: 4.5rem; }
+  .dx-bracket-hover::before, .dx-bracket-hover::after { opacity: 0; }
+  .dx-bracket-hover:hover::before, .dx-bracket-hover:hover::after { opacity: 1; }
+
+  .dx-dots {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='3' cy='3' r='1.5' fill='%23ffffff' fill-opacity='0.13'/%3E%3C/svg%3E");
+    background-size: 20px 20px;
+  }
+  .dx-dots-brand {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='3' cy='3' r='1.5' fill='%230A66C2' fill-opacity='0.12'/%3E%3C/svg%3E");
+    background-size: 20px 20px;
+  }
+
+  .dx-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 0.875rem;
+    background: var(--color-brand-100);
+    color: var(--color-brand);
+    flex-shrink: 0;
+  }
+
+  .dx-input {
+    width: 100%;
+    padding: 0.8125rem 1rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-line);
+    background: #fff;
+    color: var(--color-ink);
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .dx-input::placeholder { color: #94A3B8; }
+  .dx-input:focus {
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 4px rgb(10 102 194 / .12);
+  }
+
+  /* Range slider used by the pricing calculator */
+  .dx-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--color-brand) var(--fill, 0%), var(--color-brand-100) var(--fill, 0%));
+    outline: none;
+  }
+  .dx-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 999px;
+    background: #fff;
+    border: 5px solid var(--color-accent);
+    box-shadow: 0 4px 12px -2px rgb(15 23 42 / .3);
+    cursor: pointer;
+  }
+  .dx-range::-moz-range-thumb {
+    width: 14px; height: 14px;
+    border-radius: 999px;
+    background: #fff;
+    border: 5px solid var(--color-accent);
+    cursor: pointer;
+  }
+  .dx-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgb(10 102 194 / .25); }
+}
+
+/* ── Portal helpers ───────────────────────────────────────────────────── */
 .data-table .MuiTableContainer-root {
-  border-radius: 8px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
 /* Remove MUI Paper default border when used inside other bordered containers */
 .no-inner-border .MuiPaper-root {
   border: none;
-}
-
-/* Nav active indicator */
-.nav-active {
-  color: #0A66C2 !important;
-  background-color: rgba(10, 102, 194, 0.06) !important;
-  border-left: 2px solid #0A66C2;
-}
-.nav-active .MuiListItemIcon-root {
-  color: #0A66C2 !important;
 }

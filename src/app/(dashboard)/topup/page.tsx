@@ -6,42 +6,56 @@ import {
   TableCell, TableBody, Divider, Dialog, DialogTitle,
   DialogContent, DialogActions, IconButton, Tooltip
 } from '@mui/material';
-import { CreditCard, Zap, RefreshCw, Check, X } from 'lucide-react';
+import { CreditCard, Zap, RefreshCw, Check, X, Wallet, AlertTriangle, PlusCircle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { billingService } from '@/lib/services/billing';
 
-const KES_PER_UNIT = 1; // fallback
+const UNITS_PER_KES_FALLBACK = 1;
 
 export default function TopUpPage() {
   const { isSuperAdmin } = useAuth();
   const [balance, setBalance] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
+  const [wallet, setWallet] = useState<any>(null);
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState('');
+  const [actionError, setActionError] = useState('');
   const [confirmItem, setConfirmItem] = useState<any>(null);
   const [confirmAction, setConfirmAction] = useState<'confirm' | 'reject' | null>(null);
+  const [walletDialog, setWalletDialog] = useState(false);
+  const [walletUnits, setWalletUnits] = useState('');
+  const [walletNote, setWalletNote] = useState('');
+  const [walletError, setWalletError] = useState('');
 
   const load = () => {
     setLoading(true);
     Promise.all([
       billingService.balance().then(r => setBalance(r.data)).catch(() => {}),
       billingService.history().then(r => setHistory(r.data.results ?? r.data)).catch(() => {}),
+      isSuperAdmin
+        ? billingService.masterWallet().then(r => setWallet(r.data)).catch(() => {})
+        : Promise.resolve(),
     ]).finally(() => setLoading(false));
   };
-  useEffect(load, []);
+  useEffect(load, [isSuperAdmin]);
 
   const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true); setError(''); setSuccess('');
     try {
-      await billingService.requestTopUp(Number(amount));
-      setSuccess('Top-up request submitted. Your administrator will confirm it shortly.');
+      const { data } = await billingService.requestTopUp(Number(amount));
+      setSuccess(
+        data.detail ??
+        (data.auto_assigned
+          ? `${data.units_to_add} units have been added to your balance.`
+          : 'Top-up request submitted. Your administrator will confirm it shortly.')
+      );
       setAmount('');
       load();
     } catch (err: any) {
@@ -53,16 +67,35 @@ export default function TopUpPage() {
 
   const handleAction = async () => {
     if (!confirmItem || !confirmAction) return;
-    setActionLoading(confirmItem.id);
+    setActionLoading(confirmItem.id); setActionError('');
     try {
       if (confirmAction === 'confirm') await billingService.confirm(confirmItem.id);
       else await billingService.reject(confirmItem.id);
+      setConfirmItem(null); setConfirmAction(null);
       load();
-    } catch {}
-    finally { setActionLoading(''); setConfirmItem(null); setConfirmAction(null); }
+    } catch (err: any) {
+      // A 409 means the master wallet cannot fund this top-up.
+      setActionError(err.response?.data?.detail ?? 'Action failed. Please try again.');
+    } finally {
+      setActionLoading('');
+    }
   };
 
-  const unitPreview = amount ? Math.floor(Number(amount) / (balance?.rate_per_unit_kes ?? KES_PER_UNIT)) : 0;
+  const handleCreditWallet = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setWalletError('');
+    try {
+      await billingService.creditMasterWallet(Number(walletUnits), walletNote || undefined);
+      setWalletDialog(false); setWalletUnits(''); setWalletNote('');
+      load();
+    } catch (err: any) {
+      setWalletError(err.response?.data?.detail ?? 'Failed to credit the master wallet.');
+    }
+  };
+
+  const unitsPerKes = balance?.units_per_kes ?? UNITS_PER_KES_FALLBACK;
+  const unitPreview = amount ? Math.floor(Number(amount) * unitsPerKes) : 0;
+  const walletCanCover = !wallet || wallet.unit_balance >= unitPreview;
 
   return (
     <Box>
@@ -83,14 +116,54 @@ export default function TopUpPage() {
                     </Typography>
                     <Typography variant="body2" sx={{ color: 'text.secondary' }}>units</Typography>
                   </Box>
-                  {balance?.rate_per_unit_kes && (
+                  {balance?.units_per_kes ? (
                     <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}>
-                      KES {balance.rate_per_unit_kes} / unit
+                      {balance.units_per_kes} units per KES 1
                     </Typography>
-                  )}
+                  ) : null}
                 </>
               )}
             </Paper>
+
+            {/* Master credit wallet — the pool every top-up is funded from */}
+            {isSuperAdmin && wallet && (
+              <Paper sx={{ p: 3 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Wallet size={15} />
+                    <Typography variant="subtitle2">Master Credit Wallet</Typography>
+                  </Box>
+                  <Tooltip title="Add credits">
+                    <IconButton size="small" onClick={() => setWalletDialog(true)}><PlusCircle size={15} /></IconButton>
+                  </Tooltip>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+                  <Typography sx={{ fontSize: '2rem', fontWeight: 800, lineHeight: 1, color: wallet.is_low ? 'error.main' : 'text.primary' }}>
+                    {(wallet.unit_balance ?? 0).toLocaleString()}
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>units available</Typography>
+                </Box>
+                <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}>
+                  {(wallet.allocated_units ?? 0).toLocaleString()} units held by organisations
+                  {wallet.pending_allocation_units > 0 &&
+                    ` · ${wallet.pending_allocation_units.toLocaleString()} awaiting assignment`}
+                </Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
+                  Automatic assignment on top-up: <strong>{wallet.auto_assign_enabled ? 'ON' : 'OFF'}</strong>
+                </Typography>
+                {wallet.is_low && (
+                  <Alert severity="warning" icon={<AlertTriangle size={16} />} sx={{ mt: 2 }}>
+                    The master wallet is low. Top-ups will stop being assigned automatically once it runs out.
+                  </Alert>
+                )}
+                {wallet.pending_allocation_units > wallet.unit_balance && (
+                  <Alert severity="error" sx={{ mt: 2 }}>
+                    Pending top-ups exceed the pool by{' '}
+                    {(wallet.pending_allocation_units - wallet.unit_balance).toLocaleString()} units.
+                  </Alert>
+                )}
+              </Paper>
+            )}
 
             {/* Request form */}
             <Paper sx={{ p: 3 }}>
@@ -114,6 +187,12 @@ export default function TopUpPage() {
                         ≈ {unitPreview.toLocaleString()} units
                       </Typography>
                     </Box>
+                  )}
+                  {unitPreview > 0 && !walletCanCover && (
+                    <Alert severity="warning" icon={<AlertTriangle size={16} />}>
+                      The master wallet holds {(wallet?.unit_balance ?? 0).toLocaleString()} units, so this
+                      request cannot be assigned automatically yet.
+                    </Alert>
                   )}
                   <Button type="submit" variant="contained" disabled={submitting || !amount} startIcon={submitting ? <CircularProgress size={14} color="inherit" /> : <CreditCard size={15} />}>
                     Submit Request
@@ -150,7 +229,7 @@ export default function TopUpPage() {
                 ) : history.map((h) => (
                   <TableRow key={h.id}>
                     <TableCell sx={{ fontWeight: 600 }}>KES {Number(h.amount_kes).toLocaleString()}</TableCell>
-                    <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{h.units_granted?.toLocaleString() ?? '—'}</TableCell>
+                    <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{h.units_to_add?.toLocaleString() ?? '—'}</TableCell>
                     <TableCell><StatusBadge status={h.status} /></TableCell>
                     <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{new Date(h.created_at).toLocaleDateString()}</TableCell>
                     {isSuperAdmin && (
@@ -172,23 +251,65 @@ export default function TopUpPage() {
       </Grid>
 
       {/* Confirm action dialog */}
-      <Dialog open={!!confirmItem} onClose={() => { setConfirmItem(null); setConfirmAction(null); }} maxWidth="xs" fullWidth>
+      <Dialog open={!!confirmItem} onClose={() => { setConfirmItem(null); setConfirmAction(null); setActionError(''); }} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 600 }}>
           {confirmAction === 'confirm' ? 'Confirm Top-Up' : 'Reject Top-Up'}
         </DialogTitle>
         <DialogContent>
+          {actionError && <Alert severity="error" sx={{ mb: 2 }}>{actionError}</Alert>}
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             {confirmAction === 'confirm'
-              ? `This will credit ${confirmItem?.units_granted?.toLocaleString() ?? '—'} units to the organisation's balance.`
+              ? `This will move ${confirmItem?.units_to_add?.toLocaleString() ?? '—'} units out of the master wallet into ${confirmItem?.organisation_name ?? 'the organisation'}'s balance.`
               : 'The top-up request will be rejected and no units will be added.'}
           </Typography>
+          {confirmAction === 'confirm' && wallet && confirmItem &&
+            wallet.unit_balance < confirmItem.units_to_add && (
+            <Alert severity="warning" icon={<AlertTriangle size={16} />} sx={{ mt: 2 }}>
+              The master wallet only holds {wallet.unit_balance.toLocaleString()} units. Credit it first.
+            </Alert>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-          <Button variant="outlined" size="small" onClick={() => { setConfirmItem(null); setConfirmAction(null); }}>Cancel</Button>
+          <Button variant="outlined" size="small" onClick={() => { setConfirmItem(null); setConfirmAction(null); setActionError(''); }}>Cancel</Button>
           <Button variant="contained" size="small" color={confirmAction === 'reject' ? 'error' : 'primary'} onClick={handleAction} disabled={!!actionLoading}>
             {actionLoading ? <CircularProgress size={14} color="inherit" /> : confirmAction === 'confirm' ? 'Confirm' : 'Reject'}
           </Button>
         </DialogActions>
+      </Dialog>
+
+      {/* Credit the master wallet */}
+      <Dialog open={walletDialog} onClose={() => { setWalletDialog(false); setWalletError(''); }} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>Credit Master Wallet</DialogTitle>
+        <form onSubmit={handleCreditWallet}>
+          <DialogContent>
+            {walletError && <Alert severity="error" sx={{ mb: 2 }}>{walletError}</Alert>}
+            <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
+              Add the units you have purchased from the provider. Organisation top-ups are assigned out of
+              this pool.
+            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <TextField
+                label="Units"
+                type="number"
+                value={walletUnits}
+                onChange={e => setWalletUnits(e.target.value)}
+                slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                required
+                autoFocus
+              />
+              <TextField
+                label="Note (optional)"
+                value={walletNote}
+                onChange={e => setWalletNote(e.target.value)}
+                placeholder="e.g. Mobivas invoice #1234"
+              />
+            </Box>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+            <Button variant="outlined" size="small" onClick={() => { setWalletDialog(false); setWalletError(''); }}>Cancel</Button>
+            <Button type="submit" variant="contained" size="small" disabled={!walletUnits}>Add Credits</Button>
+          </DialogActions>
+        </form>
       </Dialog>
     </Box>
   );

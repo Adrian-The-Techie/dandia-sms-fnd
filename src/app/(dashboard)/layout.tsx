@@ -13,6 +13,7 @@ import {
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import BrandLogo from '@/components/brand/BrandLogo';
 import CircularProgress from '@mui/material/CircularProgress';
 
 const DRAWER_WIDTH = 240;
@@ -37,15 +38,15 @@ function NavItem({ label, icon: Icon, href, active }: { label: string; icon: any
       <ListItemButton
         component={Link}
         href={href}
-        className={active ? 'nav-active' : ''}
+        aria-current={active ? 'page' : undefined}
         sx={{
-          borderRadius: 1.5,
-          borderLeft: active ? '2px solid #0A66C2' : '2px solid transparent',
+          borderRadius: 999,
           py: 0.875,
-          px: 1.25,
-          color: active ? '#0A66C2' : 'text.secondary',
-          bgcolor: active ? 'rgba(10,102,194,0.06)' : 'transparent',
-          '&:hover': { bgcolor: active ? 'rgba(10,102,194,0.06)' : '#F8FAFC', color: active ? '#0A66C2' : 'text.primary' },
+          px: 1.5,
+          color: active ? '#fff' : 'text.secondary',
+          bgcolor: active ? 'primary.main' : 'transparent',
+          boxShadow: active ? '0 10px 24px -12px rgba(10,102,194,0.7)' : 'none',
+          '&:hover': { bgcolor: active ? 'primary.dark' : '#E6F0F9', color: active ? '#fff' : 'primary.main' },
         }}
       >
         <ListItemIcon sx={{ minWidth: 32, color: 'inherit' }}>
@@ -96,15 +97,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const drawer = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: '#fff' }}>
       {/* Logo */}
-      <Box sx={{ px: 2.5, py: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Box sx={{ width: 28, height: 28, bgcolor: '#0A66C2', borderRadius: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Send size={14} color="#fff" strokeWidth={2.5} />
-          </Box>
-          <Typography sx={{ fontWeight: 700, fontSize: '0.9375rem', color: 'text.primary', letterSpacing: '-0.01em' }}>
-            Dandia <span style={{ color: '#0A66C2' }}>SMS</span>
-          </Typography>
-        </Box>
+      <Box sx={{ px: 2.5, py: 2.25, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Link href="/dashboard" aria-label="Dandia SMS dashboard" style={{ display: 'inline-flex' }}>
+          <BrandLogo compact />
+        </Link>
         {isMobile && (
           <IconButton size="small" onClick={() => setMobileOpen(false)} sx={{ color: 'text.secondary' }}>
             <X size={16} />
@@ -121,7 +117,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {adminItems.length > 0 && (
           <>
-            <Typography variant="subtitle2" sx={{ px: 1.25, py: 1.5, fontSize: '0.65rem' }}>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                px: 1.5, pt: 2.5, pb: 1, fontSize: '0.6875rem', display: 'flex', alignItems: 'center', gap: 1,
+                '&::before': { content: '""', width: 18, height: 3, borderRadius: 2, bgcolor: 'error.main' },
+              }}
+            >
               Admin
             </Typography>
             <List disablePadding>
@@ -134,10 +136,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Divider />
       {/* User footer */}
       <Box
-        sx={{ px: 2, py: 1.75, display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer', '&:hover': { bgcolor: '#F8FAFC' } }}
+        sx={{ px: 2, py: 1.75, display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer', '&:hover': { bgcolor: 'background.default' } }}
         onClick={(e) => setAnchorEl(e.currentTarget)}
       >
-        <Avatar sx={{ width: 30, height: 30, fontSize: '0.75rem', fontWeight: 700, bgcolor: '#0A66C2' }}>{initials}</Avatar>
+        <Avatar sx={{ width: 32, height: 32, fontSize: '0.75rem', fontWeight: 700, bgcolor: 'primary.main' }}>{initials}</Avatar>
         <Box sx={{ flexGrow: 1, overflow: 'hidden' }}>
           <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600, color: 'text.primary', lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {user?.first_name ? `${user.first_name} ${user.last_name ?? ''}` : user?.email}
@@ -168,7 +170,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           ModalProps={{ keepMounted: true }}
-          sx={{ '& .MuiDrawer-paper': { width: DRAWER_WIDTH, border: 'none', borderRight: '1px solid #E2E8F0' } }}
+          sx={{ '& .MuiDrawer-paper': { width: DRAWER_WIDTH, border: 'none', borderRight: '1px solid rgba(15,23,42,0.1)' } }}
         >
           {drawer}
         </Drawer>
@@ -178,7 +180,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {/* Top bar */}
         <AppBar position="sticky" sx={{ zIndex: 10 }}>
-          <Toolbar sx={{ minHeight: '56px !important', px: { xs: 2, sm: 3 }, gap: 1 }}>
+          <Toolbar sx={{ minHeight: '64px !important', px: { xs: 2, sm: 3 }, gap: 1 }}>
             {isMobile && (
               <IconButton size="small" onClick={() => setMobileOpen(true)} sx={{ mr: 1 }}>
                 <MenuIcon size={18} />
@@ -194,7 +196,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </Tooltip>
             <Avatar
               onClick={(e) => setAnchorEl(e.currentTarget)}
-              sx={{ width: 28, height: 28, fontSize: '0.7rem', fontWeight: 700, bgcolor: '#0A66C2', cursor: 'pointer', ml: 0.5 }}
+              sx={{ width: 28, height: 28, fontSize: '0.7rem', fontWeight: 700, bgcolor: 'primary.main', cursor: 'pointer', ml: 0.5 }}
             >
               {initials}
             </Avatar>
@@ -202,7 +204,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </AppBar>
 
         {/* Page content */}
-        <Box component="main" sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2 }, width: '100%' }}>
+        <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, sm: 3, lg: 4 }, width: '100%' }}>
           {children}
         </Box>
       </Box>

@@ -118,7 +118,7 @@ export default function OrganisationsPage() {
               <TableCell>Organisation</TableCell>
               <TableCell>Contact Email</TableCell>
               <TableCell>Unit Balance</TableCell>
-              <TableCell>Rate (KES/unit)</TableCell>
+              <TableCell>Rate (units per KES)</TableCell>
               <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
@@ -142,7 +142,7 @@ export default function OrganisationsPage() {
                 <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{o.email ?? '—'}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{(o.unit_balance ?? 0).toLocaleString()}</TableCell>
                 <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>
-                  {o.units_per_kes ? `KES ${o.units_per_kes}` : '—'}
+                  {o.units_per_kes ? `${o.units_per_kes} / KES 1` : '—'}
                 </TableCell>
                 <TableCell align="right">
                   <Tooltip title="Edit">
