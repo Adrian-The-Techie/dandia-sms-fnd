@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { Box, TextField, Button, Alert, InputAdornment, IconButton, CircularProgress, Grid } from '@mui/material';
 import { Eye, EyeOff } from 'lucide-react';
 import { authService } from '@/lib/services/auth';
-import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import AuthShell from '@/components/auth/AuthShell';
+import { apiError } from '@/lib/errors';
 
 export default function RegisterPage() {
-  const router = useRouter();
+  const { startSession } = useAuth();
   const [form, setForm] = useState({
     first_name: '',
     last_name: '',
@@ -30,26 +31,10 @@ export default function RegisterPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await authService.register(form);
-      const { access, refresh, user } = response.data;
-      
-      // Store tokens and user in localStorage
-      localStorage.setItem('access_token', access);
-      localStorage.setItem('refresh_token', refresh);
-      localStorage.setItem('user', JSON.stringify(user));
-      
-      // Trigger storage event for other tabs
-      window.dispatchEvent(new Event('storage'));
-      
-      router.push('/dashboard');
-    } catch (err: any) {
-      if (err.response?.data) {
-        if (typeof err.response.data === 'string') setError(err.response.data);
-        else if (err.response.data.detail) setError(err.response.data.detail);
-        else setError(Object.values(err.response.data).flat().join(' '));
-      } else {
-        setError('Registration failed. Please try again.');
-      }
+      const { data } = await authService.register(form);
+      startSession(data.access, data.refresh, data.user);
+    } catch (err) {
+      setError(apiError(err, 'Registration failed. Please try again.'));
     } finally {
       setLoading(false);
     }

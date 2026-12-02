@@ -10,18 +10,20 @@ import { billingService } from '@/lib/services/billing';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import StatusBadge from '@/components/ui/StatusBadge';
+import type { Analytics, Message } from '@/lib/types';
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const [stats, setStats] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
+  const [stats, setStats] = useState<Analytics | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [dates, setDates] = useState({ start: '', end: '' });
 
   useEffect(() => {
-    setLoading(true);
+    // The spinner shows while the first load runs; reloads on a date change
+    // just swap the figures in.
     Promise.all([
       smsService.analytics({ start_date: dates.start, end_date: dates.end }).then(r => setStats(r.data)).catch(() => { }),
       smsService.messages({ status: undefined }).then(r => setMessages((r.data.results ?? r.data).slice(0, 6))).catch(() => { }),

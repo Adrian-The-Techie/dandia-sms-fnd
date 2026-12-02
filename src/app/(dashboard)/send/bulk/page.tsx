@@ -7,6 +7,9 @@ import {
 import { Send, Upload, X, Users } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { smsService } from '@/lib/services/sms';
+import { countSegments } from '@/lib/sms';
+import type { SenderID } from '@/lib/types';
+import { apiError } from '@/lib/errors';
 
 const MAX_CHARS = 918;
 
@@ -20,7 +23,7 @@ function parseRecipients(raw: string): string[] {
 }
 
 export default function BulkSMSPage() {
-  const [senderIds, setSenderIds] = useState<any[]>([]);
+  const [senderIds, setSenderIds] = useState<SenderID[]>([]);
   const [form, setForm] = useState({ sender_id: '', label: '', content: '' });
   const [rawRecipients, setRawRecipients] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,7 +44,8 @@ export default function BulkSMSPage() {
 
   const recipients = parseRecipients(rawRecipients);
   const charCount = form.content.length;
-  const units = recipients.length * Math.max(1, Math.ceil(charCount / 160));
+  const seg = countSegments(form.content);
+  const units = recipients.length * seg.segments;
 
   const handleCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -61,8 +65,8 @@ export default function BulkSMSPage() {
       setSuccess(`Bulk job submitted — ${recipients.length} recipients queued.`);
       setRawRecipients('');
       setForm(p => ({ ...p, label: '', content: '' }));
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to send. Check your unit balance.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to send. Check your unit balance.'));
     } finally {
       setLoading(false);
     }
@@ -138,7 +142,7 @@ export default function BulkSMSPage() {
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                     <Typography variant="subtitle2">Message</Typography>
                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                      {charCount} chars · {Math.max(1, Math.ceil(charCount / 160))} SMS/recipient
+                      {charCount} chars{seg.encoding === 'Unicode' ? ' (Unicode)' : ''} · {seg.segments} SMS/recipient
                     </Typography>
                   </Box>
                   <TextField
@@ -176,7 +180,7 @@ export default function BulkSMSPage() {
             <Typography variant="h3" sx={{ fontSize: '0.9375rem', mb: 2.5 }}>Send Summary</Typography>
             {[
               ['Recipients',     recipients.length > 0 ? `${recipients.length} numbers` : '—'],
-              ['Messages/person', Math.max(1, Math.ceil(charCount / 160))],
+              ['Messages/person', seg.segments],
               ['Total units',    units > 0 ? units.toLocaleString() : '—'],
               ['Characters',     `${charCount} / ${MAX_CHARS}`],
             ].map(([k, v]) => (
@@ -189,7 +193,7 @@ export default function BulkSMSPage() {
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
                 <Users size={14} color="#64748B" style={{ flexShrink: 0, marginTop: 2 }} />
                 <Typography variant="caption" sx={{ color: 'text.secondary', lineHeight: 1.6 }}>
-                  Messages are deducted from your organisation's unit balance. Ensure you have sufficient units before sending.
+                  Messages are deducted from your organisation&apos;s unit balance. Ensure you have sufficient units before sending.
                 </Typography>
               </Box>
             </Box>

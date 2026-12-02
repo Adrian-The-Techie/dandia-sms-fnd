@@ -1,22 +1,20 @@
 'use client';
-import { useState, useEffect, Suspense } from 'react';
+import { useState, Suspense } from 'react';
 import { Box, TextField, Button, Alert, CircularProgress } from '@mui/material';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import AuthShell from '@/components/auth/AuthShell';
 import { authService } from '@/lib/services/auth';
+import { apiError } from '@/lib/errors';
 
 function InviteForm() {
   const searchParams = useSearchParams();
-  const router = useRouter();
+  const { startSession } = useAuth();
   const token = searchParams.get('token') ?? '';
 
   const [form, setForm] = useState({ first_name: '', last_name: '', password: '', confirm: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!token) setError('Invalid or missing invite token.');
-  }, [token]);
 
   const handleChange = (field: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm(p => ({ ...p, [field]: e.target.value }));
@@ -28,13 +26,9 @@ function InviteForm() {
     setLoading(true); setError('');
     try {
       const res = await authService.acceptInvite({ token, ...form });
-      const { access, refresh, user } = res.data;
-      localStorage.setItem('token', access);
-      localStorage.setItem('refresh', refresh);
-      localStorage.setItem('user', JSON.stringify(user));
-      router.push('/dashboard');
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to activate account. The link may have expired.');
+      startSession(res.data.access, res.data.refresh, res.data.user);
+    } catch (err) {
+      setError(apiError(err, 'Failed to activate account. The link may have expired.'));
     } finally {
       setLoading(false);
     }
@@ -46,7 +40,7 @@ function InviteForm() {
       subtitle="Set your name and a password to complete your registration."
       maxWidth={420}
     >
-      {error && <Alert severity="error" sx={{ mb: 2.5 }}>{error}</Alert>}
+      {(error || !token) && <Alert severity="error" sx={{ mb: 2.5 }}>{error || 'Invalid or missing invite token.'}</Alert>}
 
       <form onSubmit={handleSubmit}>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

@@ -1,10 +1,12 @@
 import { Box, Typography, Button } from '@mui/material';
 import React, { ReactNode } from 'react';
 
+interface ActionButton { label: string; onClick: () => void; icon?: ReactNode }
+
 interface Props {
   title: string;
   subtitle?: string;
-  action?: { label: string; onClick: () => void; icon?: ReactNode } | ReactNode;
+  action?: ActionButton | ReactNode;
 }
 
 export default function PageHeader({ title, subtitle, action }: Props) {
@@ -25,11 +27,11 @@ export default function PageHeader({ title, subtitle, action }: Props) {
           {React.isValidElement(action) ? action : (
             <Button
               variant="contained"
-              onClick={(action as any).onClick}
-              startIcon={(action as any).icon}
+              onClick={(action as ActionButton).onClick}
+              startIcon={(action as ActionButton).icon}
               size="small"
             >
-              {(action as any).label}
+              {(action as ActionButton).label}
             </Button>
           )}
         </Box>

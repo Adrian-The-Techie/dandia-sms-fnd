@@ -1,47 +1,44 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Box, Paper, Table, TableHead, TableRow, TableCell, TableBody,
   Button, Typography, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, Alert, CircularProgress,
   IconButton, Tooltip, Divider, Chip, MenuItem
 } from '@mui/material';
-import { Plus, Check, X, IdCard, RefreshCw } from 'lucide-react';
+import { Plus, IdCard, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusBadge from '@/components/ui/StatusBadge';
 import EmptyState from '@/components/ui/EmptyState';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { smsService } from '@/lib/services/sms';
-import { orgsService } from '@/lib/services/organisations';
+import { orgsService, type Organisation } from '@/lib/services/organisations';
+import { rows, type SenderID } from '@/lib/types';
+import { apiError } from '@/lib/errors';
 
 export default function SenderIDsPage() {
   const { isSuperAdmin } = useAuth();
-  const [senderIds, setSenderIds] = useState<any[]>([]);
+  const [senderIds, setSenderIds] = useState<SenderID[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [rejectDialog, setRejectDialog] = useState<any>(null);
-  const [actionItem, setActionItem] = useState<any>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', purpose: '' });
-  const [rejectReason, setRejectReason] = useState('');
 
-  const [assignDialog, setAssignDialog] = useState<any>(null);
+  const [assignDialog, setAssignDialog] = useState<SenderID | null>(null);
   const [selectedOrgs, setSelectedOrgs] = useState<string[]>([]);
-  const [orgs, setOrgs] = useState<any[]>([]);
+  const [orgs, setOrgs] = useState<Organisation[]>([]);
 
-  const load = () => {
-    setLoading(true);
-    smsService.senderIds().then(r => setSenderIds(r.data.results ?? r.data)).finally(() => setLoading(false));
-  };
-  
+  const fetchSenderIds = useCallback(() =>
+    smsService.senderIds().then(r => setSenderIds(rows<SenderID>(r.data))).finally(() => setLoading(false)), []);
+  const load = () => { setLoading(true); fetchSenderIds(); };
+
   useEffect(() => {
-    load();
+    fetchSenderIds();
     if (isSuperAdmin) {
-      orgsService.list().then(r => setOrgs(r.data.results ?? r.data));
+      orgsService.list().then(r => setOrgs(rows<Organisation>(r.data)));
     }
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, fetchSenderIds]);
 
   const handleAssign = async () => {
     if (!assignDialog) return;
@@ -62,8 +59,8 @@ export default function SenderIDsPage() {
       setOpen(false);
       setForm({ name: '', purpose: '' });
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to submit request.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to submit request.'));
     } finally {
       setActionLoading(false);
     }

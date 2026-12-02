@@ -1,4 +1,4 @@
-import { createTheme, alpha } from '@mui/material/styles';
+import { createTheme, alpha, type ThemeOptions } from '@mui/material/styles';
 
 // Dandia brand colours. Shapes, type and surfaces follow the marketing site (see globals.css).
 const BLUE = '#0A66C2';
@@ -59,8 +59,8 @@ const theme = createTheme({
     '0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -2px rgba(0,0,0,0.04)',
     '0 10px 15px -3px rgba(0,0,0,0.07), 0 4px 6px -4px rgba(0,0,0,0.04)',
     '0 20px 25px -5px rgba(0,0,0,0.07), 0 8px 10px -6px rgba(0,0,0,0.04)',
-    ...Array(19).fill('none'),
-  ] as any,
+    ...Array<string>(19).fill('none'),
+  ] as ThemeOptions['shadows'],
   components: {
     MuiButton: {
       variants: [

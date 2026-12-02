@@ -1,10 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Box, Paper, Table, TableHead, TableRow, TableCell, TableBody,
   Button, Typography, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, MenuItem, Alert, CircularProgress,
-  IconButton, Tooltip, Divider, Chip
+  IconButton, Tooltip, Chip
 } from '@mui/material';
 import { Plus, RotateCcw, UserX, Users, Edit2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -13,7 +13,9 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { usersService, CreateUserPayload } from '@/lib/services/users';
-import { orgsService } from '@/lib/services/organisations';
+import { orgsService, type Organisation } from '@/lib/services/organisations';
+import { rows, type PortalUser } from '@/lib/types';
+import { apiError } from '@/lib/errors';
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
@@ -23,18 +25,18 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function UsersPage() {
   const { isSuperAdmin } = useAuth();
-  const [users, setUsers] = useState<any[]>([]);
-  const [orgs, setOrgs] = useState<any[]>([]);
+  const [users, setUsers] = useState<PortalUser[]>([]);
+  const [orgs, setOrgs] = useState<Organisation[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [deactivateTarget, setDeactivateTarget] = useState<any>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<PortalUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState<Omit<CreateUserPayload, 'organisation'> & { organisation: string }>({
     email: '', role: 'user', first_name: '', last_name: '', organisation: '',
   });
 
-  const [editDialog, setEditDialog] = useState<any>(null);
+  const [editDialog, setEditDialog] = useState<PortalUser | null>(null);
   const [editForm, setEditForm] = useState<Omit<CreateUserPayload, 'organisation'> & { organisation: string }>({
     email: '', role: 'user', first_name: '', last_name: '', organisation: '',
   });
@@ -48,19 +50,18 @@ export default function UsersPage() {
       await usersService.update(editDialog.id, payload);
       setEditDialog(null);
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to update user.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to update user.'));
     } finally { setActionLoading(false); }
   };
 
-  const load = () => {
-    setLoading(true);
+  const fetchAll = useCallback(() =>
     Promise.all([
-      usersService.list().then(r => setUsers(r.data.results ?? r.data)).catch(() => {}),
-      isSuperAdmin ? orgsService.list().then(r => setOrgs(r.data.results ?? r.data)).catch(() => {}) : Promise.resolve(),
-    ]).finally(() => setLoading(false));
-  };
-  useEffect(load, []);
+      usersService.list().then(r => setUsers(rows<PortalUser>(r.data))).catch(() => {}),
+      isSuperAdmin ? orgsService.list().then(r => setOrgs(rows<Organisation>(r.data))).catch(() => {}) : Promise.resolve(),
+    ]).finally(() => setLoading(false)), [isSuperAdmin]);
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+  const load = () => { setLoading(true); fetchAll(); };
 
   const handleCreate = async () => {
     setActionLoading(true); setError('');
@@ -71,8 +72,8 @@ export default function UsersPage() {
       setOpen(false);
       setForm({ email: '', role: 'user', first_name: '', last_name: '', organisation: '' });
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? JSON.stringify(err.response?.data ?? 'Failed to invite user.'));
+    } catch (err) {
+      setError(apiError(err, 'Failed to invite user.'));
     } finally { setActionLoading(false); }
   };
 
@@ -152,7 +153,7 @@ export default function UsersPage() {
                           last_name: u.last_name || '', 
                           email: u.email, 
                           role: u.role, 
-                          organisation: u.organisation_id || '' 
+                          organisation: u.organisation || '' 
                         }); 
                       }}>
                         <Edit2 size={14} />
@@ -190,7 +191,7 @@ export default function UsersPage() {
             <TextField label="Last name" value={form.last_name} onChange={e => setForm(p => ({ ...p, last_name: e.target.value }))} />
           </Box>
           <TextField label="Email address" type="email" required value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} />
-          <TextField select label="Role" value={form.role} onChange={e => setForm(p => ({ ...p, role: e.target.value as any }))}>
+          <TextField select label="Role" value={form.role} onChange={e => setForm(p => ({ ...p, role: e.target.value as CreateUserPayload['role'] }))}>
             <MenuItem value="user">User</MenuItem>
             <MenuItem value="org_admin">Org Admin</MenuItem>
             {isSuperAdmin && <MenuItem value="super_admin">Super Admin</MenuItem>}
@@ -220,9 +221,10 @@ export default function UsersPage() {
             <TextField label="Last name" value={editForm.last_name} onChange={e => setEditForm(p => ({ ...p, last_name: e.target.value }))} />
           </Box>
           <TextField label="Email address" type="email" required value={editForm.email} onChange={e => setEditForm(p => ({ ...p, email: e.target.value }))} />
-          <TextField select label="Role" value={editForm.role} onChange={e => setEditForm(p => ({ ...p, role: e.target.value as any }))}>
+          <TextField select label="Role" value={editForm.role} onChange={e => setEditForm(p => ({ ...p, role: e.target.value as CreateUserPayload['role'] }))}>
             <MenuItem value="user">User</MenuItem>
             <MenuItem value="org_admin">Org Admin</MenuItem>
+            {isSuperAdmin && <MenuItem value="super_admin">Super Admin</MenuItem>}
             {isSuperAdmin && <MenuItem value="super_admin">Super Admin</MenuItem>}
           </TextField>
           {isSuperAdmin && (

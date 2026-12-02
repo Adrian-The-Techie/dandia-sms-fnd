@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Box, Paper, Grid, Typography, Button, Alert, CircularProgress, Divider,
   Table, TableHead, TableRow, TableCell, TableBody, TablePagination,
-  Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem, IconButton
+  Dialog, DialogTitle, DialogContent, DialogActions, TextField, MenuItem
 } from '@mui/material';
 import { Send, Clock, Users, ChevronLeft, Edit, MessageSquare } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
@@ -12,13 +12,15 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import EmptyState from '@/components/ui/EmptyState';
 import { campaignsService } from '@/lib/services/campaigns';
 import { smsService } from '@/lib/services/sms';
+import { apiError } from '@/lib/errors';
+import { rows, type Campaign, type Message, type Paginated, type SenderID } from '@/lib/types';
 
 export default function CampaignDetailPage() {
   const params = useParams();
   const router = useRouter();
   const campaignId = params.id as string;
 
-  const [campaign, setCampaign] = useState<any>(null);
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [confirmSend, setConfirmSend] = useState(false);
@@ -26,20 +28,20 @@ export default function CampaignDetailPage() {
   
   // Edit State
   const [editOpen, setEditOpen] = useState(false);
-  const [senderIds, setSenderIds] = useState<any[]>([]);
+  const [senderIds, setSenderIds] = useState<SenderID[]>([]);
   const [editForm, setEditForm] = useState({ name: '', sender_id: '', message_body: '', recipients: '', scheduled_at: '' });
 
   // Messages State
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [messagesTotal, setMessagesTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesLoading, setMessagesLoading] = useState(true);
 
-  const load = () => {
-    setLoading(true);
+  const fetchCampaign = useCallback(() => {
     campaignsService.get(campaignId)
-      .then(r => {
+      .then(({ data }: { data: Campaign }) => {
+        const r = { data };
         setCampaign(r.data);
         setEditForm({
           name: r.data.name,
@@ -49,32 +51,34 @@ export default function CampaignDetailPage() {
           scheduled_at: r.data.scheduled_at ? r.data.scheduled_at.slice(0, 16) : ''
         });
       })
-      .catch(err => setError(err.response?.data?.detail ?? 'Failed to load campaign.'))
+      .catch(err => setError(apiError(err, 'Failed to load campaign.')))
       .finally(() => setLoading(false));
 
-    smsService.senderIds({ status: 'approved' }).then(r => setSenderIds(r.data.results ?? r.data));
-  };
-  const loadMessages = () => {
-    setMessagesLoading(true);
+    smsService.senderIds({ status: 'approved' }).then(r => setSenderIds(rows<SenderID>(r.data)));
+  }, [campaignId]);
+  const load = () => { setLoading(true); fetchCampaign(); };
+
+  const fetchMessages = useCallback(() => {
     smsService.messages({ campaign: campaignId, page: page + 1, page_size: rowsPerPage })
-      .then(r => {
-        setMessages(r.data.results ?? r.data);
-        setMessagesTotal(r.data.count ?? r.data.length ?? 0);
+      .then(({ data }: { data: Paginated<Message> | Message[] }) => {
+        const list = rows<Message>(data);
+        setMessages(list);
+        setMessagesTotal(Array.isArray(data) ? list.length : data.count);
       })
       .catch(console.error)
       .finally(() => setMessagesLoading(false));
-  };
+  }, [campaignId, page, rowsPerPage]);
 
-  useEffect(() => { load(); }, [campaignId]);
-  useEffect(() => { loadMessages(); }, [campaignId, page, rowsPerPage]);
+  useEffect(() => { fetchCampaign(); }, [fetchCampaign]);
+  useEffect(() => { fetchMessages(); }, [fetchMessages]);
 
   const handleSend = async () => {
     setActionLoading(true);
     try {
       await campaignsService.send(campaignId);
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to send campaign.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to send campaign.'));
     } finally {
       setActionLoading(false);
       setConfirmSend(false);
@@ -93,8 +97,8 @@ export default function CampaignDetailPage() {
       });
       setEditOpen(false);
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to update campaign.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to update campaign.'));
     } finally {
       setActionLoading(false);
     }
@@ -225,7 +229,7 @@ export default function CampaignDetailPage() {
                 <TableRow><TableCell colSpan={4} sx={{ border: 0 }}>
                   <EmptyState icon={<MessageSquare />} title="No messages yet" description="Messages will appear here once the campaign is sent." />
                 </TableCell></TableRow>
-              ) : messages.map((m: any) => (
+              ) : messages.map((m) => (
                 <TableRow key={m.id}>
                   <TableCell sx={{ fontWeight: 500 }}>{m.recipient}</TableCell>
                   <TableCell sx={{ maxWidth: 300, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.content}</TableCell>
@@ -239,9 +243,9 @@ export default function CampaignDetailPage() {
             component="div"
             count={messagesTotal}
             page={page}
-            onPageChange={(_, p) => setPage(p)}
+            onPageChange={(_, p) => { setMessagesLoading(true); setPage(p); }}
             rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={(e) => { setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
+            onRowsPerPageChange={(e) => { setMessagesLoading(true); setRowsPerPage(parseInt(e.target.value, 10)); setPage(0); }}
             rowsPerPageOptions={[10, 25, 50, 100]}
           />
         </Paper>

@@ -5,6 +5,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import AuthShell from '@/components/auth/AuthShell';
+import { apiError } from '@/lib/errors';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -20,8 +21,8 @@ export default function LoginPage() {
     setError('');
     try {
       await login(email, password);
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Invalid email or password.');
+    } catch (err) {
+      setError(apiError(err, 'Invalid email or password.'));
     } finally {
       setLoading(false);
     }

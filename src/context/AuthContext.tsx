@@ -21,6 +21,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  startSession: (access: string, refresh: string, user: AuthUser) => void;
   isSuperAdmin: boolean;
   isOrgAdmin: boolean;
 }
@@ -44,25 +45,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (!token) {
-      setIsLoading(false);
-      return;
-    }
-    const cached = localStorage.getItem('user');
-    if (cached) {
-      try { setUser(JSON.parse(cached)); } catch {}
-    }
-    refreshUser().finally(() => setIsLoading(false));
+    const cached = token ? localStorage.getItem('user') : null;
+    // State updates run after the effect, not during it.
+    Promise.resolve()
+      .then(async () => {
+        if (cached) {
+          try { setUser(JSON.parse(cached)); } catch {}
+        }
+        if (token) await refreshUser();
+      })
+      .finally(() => setIsLoading(false));
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
-    const res = await authService.login({ email, password });
-    const { access, refresh, user: userData } = res.data;
+  /** Store a fresh session (login, sign-up, accepted invite) and open the dashboard. */
+  const startSession = useCallback((access: string, refresh: string, userData: AuthUser) => {
     localStorage.setItem('token', access);
     localStorage.setItem('refresh', refresh);
     localStorage.setItem('user', JSON.stringify(userData));
     setUser(userData);
     router.push('/dashboard');
+  }, [router]);
+
+  const login = async (email: string, password: string) => {
+    const res = await authService.login({ email, password });
+    const { access, refresh, user: userData } = res.data;
+    startSession(access, refresh, userData);
   };
 
   const logout = async () => {
@@ -79,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isOrgAdmin = user?.role === 'org_admin' || user?.role === 'super_admin';
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser, isSuperAdmin, isOrgAdmin }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser, startSession, isSuperAdmin, isOrgAdmin }}>
       {children}
     </AuthContext.Provider>
   );

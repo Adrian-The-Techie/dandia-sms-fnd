@@ -1,6 +1,6 @@
 import { Chip } from '@mui/material';
 
-type StatusType =
+export type StatusType =
   | 'sent' | 'delivered' | 'failed' | 'pending'     // messages
   | 'approved' | 'rejected'                           // sender IDs
   | 'draft' | 'scheduled' | 'sending' | 'completed'  // campaigns

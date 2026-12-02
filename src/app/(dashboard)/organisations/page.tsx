@@ -1,51 +1,119 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Box, Paper, Table, TableHead, TableRow, TableCell, TableBody,
   Button, Typography, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, Alert, CircularProgress,
-  Grid, Divider, IconButton, Tooltip
+  Divider, IconButton, Tooltip, Chip, ToggleButton, ToggleButtonGroup
 } from '@mui/material';
-import { Plus, Building2, Pencil, RefreshCw, Edit2, Trash2, Coins } from 'lucide-react';
+import { Plus, Building2, RefreshCw, Edit2, Trash2, Coins, Tags } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import EmptyState from '@/components/ui/EmptyState';
-import { orgsService } from '@/lib/services/organisations';
+import { orgsService, type Organisation } from '@/lib/services/organisations';
+import { billingService, type PricingTier } from '@/lib/services/billing';
+import {
+  PricingTable, PricingTiersEditor, toDraft, fromDraft, draftProblem, type TierDraft,
+} from '@/components/billing/PricingTiers';
+import { apiError } from '@/lib/errors';
+import { rows } from '@/lib/types';
+
+type OrgForm = {
+  name: string; email: string; phone: string; address: string;
+  contact_person: string; contact_person_role: string; contact_person_phone: string; contact_person_email: string;
+  logo: File | null;
+};
+
+const EMPTY_FORM: OrgForm = {
+  name: '', email: '', phone: '', address: '',
+  contact_person: '', contact_person_role: '', contact_person_phone: '', contact_person_email: '',
+  logo: null,
+};
+
+const toFormData = (form: OrgForm) => {
+  const fd = new FormData();
+  Object.entries(form).forEach(([k, v]) => {
+    if (v !== null && v !== '') fd.append(k, v as string | Blob);
+  });
+  return fd;
+};
+
+/** "From KES 0.70" — the lowest price an organisation can reach. */
+const fromPrice = (tiers: PricingTier[]) =>
+  tiers.length ? `from KES ${Math.min(...tiers.map(t => Number(t.price_per_sms))).toLocaleString(undefined, { maximumFractionDigits: 4 })}` : 'not set';
+
+function OrgFields({ form, setForm, logoLabel }: { form: OrgForm; setForm: (f: (p: OrgForm) => OrgForm) => void; logoLabel: string }) {
+  const field = (key: keyof Omit<OrgForm, 'logo'>, label: string, type?: string) => (
+    <TextField label={label} type={type} value={form[key]} required={key === 'name'}
+      onChange={e => setForm(p => ({ ...p, [key]: e.target.value }))} />
+  );
+  return (
+    <>
+      {field('name', 'Organisation name')}
+      {field('email', 'Organisation email', 'email')}
+      {field('phone', 'Organisation Phone')}
+      {field('address', 'Address')}
+      <Divider sx={{ my: 1 }}><Typography variant="caption" color="text.secondary">Contact Person Details</Typography></Divider>
+      {field('contact_person', 'Name')}
+      {field('contact_person_role', 'Role')}
+      {field('contact_person_phone', 'Phone')}
+      {field('contact_person_email', 'Email', 'email')}
+      <Box>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{logoLabel}</Typography>
+        <input type="file" accept="image/*" onChange={e => setForm(p => ({ ...p, logo: e.target.files?.[0] || null }))} />
+      </Box>
+    </>
+  );
+}
 
 export default function OrganisationsPage() {
-  const [orgs, setOrgs] = useState<any[]>([]);
+  const [orgs, setOrgs] = useState<Organisation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
-  const [rateDialog, setRateDialog] = useState<any>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ 
-    name: '', email: '', phone: '', address: '', 
-    contact_person: '', contact_person_role: '', contact_person_phone: '', contact_person_email: '', 
-    logo: null as File | null 
-  });
-  const [rate, setRate] = useState('');
-  
-  const [editDialog, setEditDialog] = useState<any>(null);
-  const [editForm, setEditForm] = useState({ 
-    name: '', email: '', phone: '', address: '', 
-    contact_person: '', contact_person_role: '', contact_person_phone: '', contact_person_email: '', 
-    logo: null as File | null 
-  });
-  const [deactivateDialog, setDeactivateDialog] = useState<any>(null);
+
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<OrgForm>(EMPTY_FORM);
+  const [editDialog, setEditDialog] = useState<Organisation | null>(null);
+  const [editForm, setEditForm] = useState<OrgForm>(EMPTY_FORM);
+  const [deactivateDialog, setDeactivateDialog] = useState<Organisation | null>(null);
+
+  // Pricing: one organisation's rates, or the platform default.
+  const [pricingOrg, setPricingOrg] = useState<Organisation | null>(null);
+  const [pricingMode, setPricingMode] = useState<'default' | 'custom'>('default');
+  const [defaultOpen, setDefaultOpen] = useState(false);
+  const [defaultTiers, setDefaultTiers] = useState<PricingTier[]>([]);
+  const [draft, setDraft] = useState<TierDraft[]>([]);
+  const [pricingError, setPricingError] = useState('');
+
+  const fetchAll = useCallback(() =>
+    Promise.all([
+      orgsService.list().then(r => setOrgs(rows<Organisation>(r.data))),
+      billingService.defaultPricing().then(r => setDefaultTiers(r.data.tiers)),
+    ]).finally(() => setLoading(false)), []);
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+  const load = () => { setLoading(true); fetchAll(); };
+
+  const handleCreate = async () => {
+    setActionLoading(true); setError('');
+    try {
+      await orgsService.create(toFormData(form));
+      setOpen(false);
+      setForm(EMPTY_FORM);
+      load();
+    } catch (err) {
+      setError(apiError(err, 'Failed to create organisation.'));
+    } finally { setActionLoading(false); }
+  };
 
   const handleEditSubmit = async () => {
     if (!editDialog) return;
     setActionLoading(true); setError('');
     try {
-      const fd = new FormData();
-      Object.entries(editForm).forEach(([k, v]) => {
-        if (v !== null && v !== '') fd.append(k, v as any);
-      });
-      await orgsService.update(editDialog.id, fd);
+      await orgsService.update(editDialog.id, toFormData(editForm));
       setEditDialog(null);
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to update organisation.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to update organisation.'));
     } finally { setActionLoading(false); }
   };
 
@@ -56,48 +124,49 @@ export default function OrganisationsPage() {
       await orgsService.delete(deactivateDialog.id);
       setDeactivateDialog(null);
       load();
-    } catch (err: any) {
-      console.error(err);
     } finally { setActionLoading(false); }
   };
 
-  const load = () => {
-    setLoading(true);
-    orgsService.list().then(r => setOrgs(r.data.results ?? r.data)).finally(() => setLoading(false));
+  const openOrgPricing = (o: Organisation) => {
+    setPricingOrg(o);
+    setPricingError('');
+    setPricingMode(o.pricing.source);
+    // Start a custom set from the org's own tiers, or from the default.
+    setDraft(toDraft(o.pricing.source === 'custom' ? o.pricing.tiers : defaultTiers.length ? defaultTiers : [{ min_units: 0, price_per_sms: '' }]));
   };
-  useEffect(load, []);
 
-  const handleCreate = async () => {
-    setActionLoading(true); setError('');
+  const openDefaultPricing = () => {
+    setDefaultOpen(true);
+    setPricingError('');
+    setDraft(toDraft(defaultTiers.length ? defaultTiers : [{ min_units: 0, price_per_sms: '' }]));
+  };
+
+  const saveOrgPricing = async () => {
+    if (!pricingOrg) return;
+    setActionLoading(true); setPricingError('');
     try {
-      const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => {
-        if (v !== null && v !== '') fd.append(k, v as any);
-      });
-      await orgsService.create(fd);
-      setOpen(false);
-      setForm({ 
-        name: '', email: '', phone: '', address: '', 
-        contact_person: '', contact_person_role: '', contact_person_phone: '', contact_person_email: '', 
-        logo: null 
-      });
+      if (pricingMode === 'default') await billingService.resetOrgPricing(pricingOrg.id);
+      else await billingService.setOrgPricing(pricingOrg.id, fromDraft(draft));
+      setPricingOrg(null);
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to create organisation.');
+    } catch (err) {
+      setPricingError(apiError(err, 'Could not save the rates.'));
     } finally { setActionLoading(false); }
   };
 
-  const handleSetRate = async () => {
-    if (!rateDialog) return;
-    setActionLoading(true);
+  const saveDefaultPricing = async () => {
+    setActionLoading(true); setPricingError('');
     try {
-      await orgsService.setRate(rateDialog.id, Number(rate));
+      await billingService.setDefaultPricing(fromDraft(draft));
+      setDefaultOpen(false);
       load();
-      setRateDialog(null);
-      setRate('');
-    } catch { }
-    finally { setActionLoading(false); }
+    } catch (err) {
+      setPricingError(apiError(err, 'Could not save the default rates.'));
+    } finally { setActionLoading(false); }
   };
+
+  const draftIssue = draftProblem(draft);
+  const customCount = orgs.filter(o => o.pricing.source === 'custom').length;
 
   return (
     <Box>
@@ -107,8 +176,17 @@ export default function OrganisationsPage() {
         action={{ label: 'New Organisation', onClick: () => setOpen(true), icon: <Plus size={15} /> }}
       />
 
+      {!loading && defaultTiers.length === 0 && (
+        <Alert severity="warning" sx={{ mb: 2 }} action={<Button size="small" onClick={openDefaultPricing}>Set up</Button>}>
+          No default pricing yet. Organisations without their own rates cannot top up until it is set.
+        </Alert>
+      )}
+
       <Paper>
-        <Box sx={{ px: 3, py: 2, display: 'flex', justifyContent: 'flex-end' }}>
+        <Box sx={{ px: 3, py: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
+          <Button size="small" variant="outlined" startIcon={<Tags size={14} />} onClick={openDefaultPricing}>
+            Default pricing {defaultTiers.length ? `(${fromPrice(defaultTiers)})` : ''}
+          </Button>
           <Tooltip title="Refresh"><IconButton size="small" onClick={load} disabled={loading}><RefreshCw size={15} /></IconButton></Tooltip>
         </Box>
         <Divider />
@@ -118,7 +196,7 @@ export default function OrganisationsPage() {
               <TableCell>Organisation</TableCell>
               <TableCell>Contact Email</TableCell>
               <TableCell>Unit Balance</TableCell>
-              <TableCell>Rate (units per KES)</TableCell>
+              <TableCell>Pricing</TableCell>
               <TableCell align="right">Actions</TableCell>
             </TableRow>
           </TableHead>
@@ -139,32 +217,35 @@ export default function OrganisationsPage() {
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{o.name}</Typography>
                   </Box>
                 </TableCell>
-                <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{o.email ?? '—'}</TableCell>
+                <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>{o.email || '—'}</TableCell>
                 <TableCell sx={{ fontWeight: 600 }}>{(o.unit_balance ?? 0).toLocaleString()}</TableCell>
-                <TableCell sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}>
-                  {o.units_per_kes ? `${o.units_per_kes} / KES 1` : '—'}
+                <TableCell>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Chip
+                      size="small" variant="outlined"
+                      label={o.pricing.source === 'custom' ? 'Custom' : 'Default'}
+                      color={o.pricing.source === 'custom' ? 'primary' : 'default'}
+                      sx={{ height: 20, fontSize: '0.7rem' }}
+                    />
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{fromPrice(o.pricing.tiers)}</Typography>
+                  </Box>
                 </TableCell>
                 <TableCell align="right">
                   <Tooltip title="Edit">
-                    <IconButton size="small" onClick={() => { 
-                      setEditDialog(o); 
-                      setEditForm({ 
-                        name: o.name, 
-                        email: o.email ?? '', 
-                        phone: o.phone ?? '', 
-                        address: o.address ?? '', 
-                        contact_person: o.contact_person ?? '', 
-                        contact_person_role: o.contact_person_role ?? '',
-                        contact_person_phone: o.contact_person_phone ?? '',
-                        contact_person_email: o.contact_person_email ?? '', 
-                        logo: null 
-                      }); 
+                    <IconButton size="small" onClick={() => {
+                      setEditDialog(o);
+                      setEditForm({
+                        name: o.name, email: o.email ?? '', phone: o.phone ?? '', address: o.address ?? '',
+                        contact_person: o.contact_person ?? '', contact_person_role: o.contact_person_role ?? '',
+                        contact_person_phone: o.contact_person_phone ?? '', contact_person_email: o.contact_person_email ?? '',
+                        logo: null,
+                      });
                     }}>
                       <Edit2 size={14} />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Set rate">
-                    <IconButton size="small" onClick={() => { setRateDialog(o); setRate(o.units_per_kes ?? ''); }}>
+                  <Tooltip title="Rates">
+                    <IconButton size="small" onClick={() => openOrgPricing(o)}>
                       <Coins size={14} />
                     </IconButton>
                   </Tooltip>
@@ -185,19 +266,10 @@ export default function OrganisationsPage() {
         <DialogTitle sx={{ fontWeight: 600 }}>New Organisation</DialogTitle>
         <DialogContent sx={{ pt: '16px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
-          <TextField label="Organisation name" required value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
-          <TextField label="Organisation email" type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} />
-          <TextField label="Organisation Phone" value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} />
-          <TextField label="Address" value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} />
-          <Divider sx={{ my: 1 }}><Typography variant="caption" color="text.secondary">Contact Person Details</Typography></Divider>
-          <TextField label="Name" value={form.contact_person} onChange={e => setForm(p => ({ ...p, contact_person: e.target.value }))} />
-          <TextField label="Role" value={form.contact_person_role} onChange={e => setForm(p => ({ ...p, contact_person_role: e.target.value }))} />
-          <TextField label="Phone" value={form.contact_person_phone} onChange={e => setForm(p => ({ ...p, contact_person_phone: e.target.value }))} />
-          <TextField label="Email" type="email" value={form.contact_person_email} onChange={e => setForm(p => ({ ...p, contact_person_email: e.target.value }))} />
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Logo</Typography>
-            <input type="file" accept="image/*" onChange={e => setForm(p => ({ ...p, logo: e.target.files?.[0] || null }))} />
-          </Box>
+          <OrgFields form={form} setForm={setForm} logoLabel="Logo" />
+          <Typography variant="caption" color="text.secondary">
+            New organisations use the default pricing until you give them their own rates.
+          </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
           <Button variant="outlined" size="small" onClick={() => setOpen(false)}>Cancel</Button>
@@ -207,16 +279,58 @@ export default function OrganisationsPage() {
         </DialogActions>
       </Dialog>
 
-      {/* Set rate dialog */}
-      <Dialog open={!!rateDialog} onClose={() => setRateDialog(null)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 600 }}>Set Rate — {rateDialog?.name}</DialogTitle>
-        <DialogContent sx={{ pt: '16px !important' }}>
-          <TextField label="Rate (KES per unit)" type="number" slotProps={{ htmlInput: { min: 0.01, step: 0.01 } }} value={rate} onChange={e => setRate(e.target.value)} fullWidth />
+      {/* One organisation's rates */}
+      <Dialog open={!!pricingOrg} onClose={() => setPricingOrg(null)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>Rates — {pricingOrg?.name}</DialogTitle>
+        <DialogContent sx={{ pt: '8px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {pricingError && <Alert severity="error">{pricingError}</Alert>}
+          <ToggleButtonGroup exclusive size="small" value={pricingMode} onChange={(_, v) => v && setPricingMode(v)}>
+            <ToggleButton value="default">Use default pricing</ToggleButton>
+            <ToggleButton value="custom">Custom rates</ToggleButton>
+          </ToggleButtonGroup>
+          {pricingMode === 'default' ? (
+            <>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                This organisation pays the platform default and follows any change you make to it.
+              </Typography>
+              <PricingTable tiers={defaultTiers} dense />
+            </>
+          ) : (
+            <>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                These rates replace the default for this organisation only. Past top-ups keep the price they were bought at.
+              </Typography>
+              <PricingTiersEditor rows={draft} onChange={setDraft} />
+              {draftIssue && <Alert severity="info">{draftIssue}</Alert>}
+            </>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-          <Button variant="outlined" size="small" onClick={() => setRateDialog(null)}>Cancel</Button>
-          <Button variant="contained" size="small" onClick={handleSetRate} disabled={actionLoading || !rate}>
-            {actionLoading ? <CircularProgress size={14} color="inherit" /> : 'Save Rate'}
+          <Button variant="outlined" size="small" onClick={() => setPricingOrg(null)}>Cancel</Button>
+          <Button variant="contained" size="small" onClick={saveOrgPricing}
+            disabled={actionLoading || (pricingMode === 'custom' && !!draftIssue)}>
+            {actionLoading ? <CircularProgress size={14} color="inherit" /> : 'Save Rates'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Platform default rates */}
+      <Dialog open={defaultOpen} onClose={() => setDefaultOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle sx={{ fontWeight: 600 }}>Default Pricing</DialogTitle>
+        <DialogContent sx={{ pt: '8px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {pricingError && <Alert severity="error">{pricingError}</Alert>}
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            Applies to every organisation without custom rates
+            ({(orgs.length - customCount).toLocaleString()} of {orgs.length.toLocaleString()} right now).
+            Changes affect new top-ups only.
+          </Typography>
+          <PricingTiersEditor rows={draft} onChange={setDraft} />
+          {draftIssue && <Alert severity="info">{draftIssue}</Alert>}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+          <Button variant="outlined" size="small" onClick={() => setDefaultOpen(false)}>Cancel</Button>
+          <Button variant="contained" size="small" onClick={saveDefaultPricing} disabled={actionLoading || !!draftIssue}>
+            {actionLoading ? <CircularProgress size={14} color="inherit" /> : 'Save Default'}
           </Button>
         </DialogActions>
       </Dialog>
@@ -226,19 +340,7 @@ export default function OrganisationsPage() {
         <DialogTitle sx={{ fontWeight: 600 }}>Edit Organisation</DialogTitle>
         <DialogContent sx={{ pt: '16px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
-          <TextField label="Organisation name" required value={editForm.name} onChange={e => setEditForm(p => ({ ...p, name: e.target.value }))} />
-          <TextField label="Organisation email" type="email" value={editForm.email} onChange={e => setEditForm(p => ({ ...p, email: e.target.value }))} />
-          <TextField label="Organisation Phone" value={editForm.phone} onChange={e => setEditForm(p => ({ ...p, phone: e.target.value }))} />
-          <TextField label="Address" value={editForm.address} onChange={e => setEditForm(p => ({ ...p, address: e.target.value }))} />
-          <Divider sx={{ my: 1 }}><Typography variant="caption" color="text.secondary">Contact Person Details</Typography></Divider>
-          <TextField label="Name" value={editForm.contact_person} onChange={e => setEditForm(p => ({ ...p, contact_person: e.target.value }))} />
-          <TextField label="Role" value={editForm.contact_person_role} onChange={e => setEditForm(p => ({ ...p, contact_person_role: e.target.value }))} />
-          <TextField label="Phone" value={editForm.contact_person_phone} onChange={e => setEditForm(p => ({ ...p, contact_person_phone: e.target.value }))} />
-          <TextField label="Email" type="email" value={editForm.contact_person_email} onChange={e => setEditForm(p => ({ ...p, contact_person_email: e.target.value }))} />
-          <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>Update Logo</Typography>
-            <input type="file" accept="image/*" onChange={e => setEditForm(p => ({ ...p, logo: e.target.files?.[0] || null }))} />
-          </Box>
+          <OrgFields form={editForm} setForm={setEditForm} logoLabel="Update Logo" />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
           <Button variant="outlined" size="small" onClick={() => setEditDialog(null)}>Cancel</Button>

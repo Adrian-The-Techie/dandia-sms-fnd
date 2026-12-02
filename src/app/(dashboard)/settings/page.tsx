@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import type { AlertColor } from '@mui/material';
 import {
   Box, Paper, Grid, Typography, TextField, Button,
   Alert, CircularProgress, Divider, Avatar
@@ -8,6 +9,7 @@ import { Save, Lock } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PageHeader from '@/components/ui/PageHeader';
 import { authService } from '@/lib/services/auth';
+import { apiError } from '@/lib/errors';
 
 export default function SettingsPage() {
   const { user, refreshUser } = useAuth();
@@ -18,12 +20,12 @@ export default function SettingsPage() {
     last_name: user?.last_name ?? '',
   });
   const [profileLoading, setProfileLoading] = useState(false);
-  const [profileMsg, setProfileMsg] = useState({ type: '', text: '' });
+  const [profileMsg, setProfileMsg] = useState<{ type: AlertColor | ''; text: string }>({ type: '', text: '' });
 
   // Password state
   const [pwForm, setPwForm] = useState({ old_password: '', new_password: '', confirm: '' });
   const [pwLoading, setPwLoading] = useState(false);
-  const [pwMsg, setPwMsg] = useState({ type: '', text: '' });
+  const [pwMsg, setPwMsg] = useState<{ type: AlertColor | ''; text: string }>({ type: '', text: '' });
 
   const initials = user
     ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() || user.email[0].toUpperCase()
@@ -36,8 +38,8 @@ export default function SettingsPage() {
       await authService.updateMe(profileForm);
       await refreshUser();
       setProfileMsg({ type: 'success', text: 'Profile updated successfully.' });
-    } catch (err: any) {
-      setProfileMsg({ type: 'error', text: err.response?.data?.detail ?? 'Failed to update profile.' });
+    } catch (err) {
+      setProfileMsg({ type: 'error', text: apiError(err, 'Failed to update profile.') });
     } finally {
       setProfileLoading(false);
     }
@@ -58,8 +60,8 @@ export default function SettingsPage() {
       await authService.changePassword({ old_password: pwForm.old_password, new_password: pwForm.new_password });
       setPwMsg({ type: 'success', text: 'Password changed successfully.' });
       setPwForm({ old_password: '', new_password: '', confirm: '' });
-    } catch (err: any) {
-      setPwMsg({ type: 'error', text: err.response?.data?.detail ?? 'Failed to change password.' });
+    } catch (err) {
+      setPwMsg({ type: 'error', text: apiError(err, 'Failed to change password.') });
     } finally {
       setPwLoading(false);
     }
@@ -86,7 +88,7 @@ export default function SettingsPage() {
             </Box>
             <Divider />
             <Box sx={{ p: 3 }}>
-              {profileMsg.text && <Alert severity={profileMsg.type as any} sx={{ mb: 2 }}>{profileMsg.text}</Alert>}
+              {profileMsg.text && <Alert severity={profileMsg.type || undefined} sx={{ mb: 2 }}>{profileMsg.text}</Alert>}
               <form onSubmit={handleProfileUpdate}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, maxWidth: 800 }}>
                   <TextField
@@ -131,7 +133,7 @@ export default function SettingsPage() {
                 Ensure your account is using a long, random password to stay secure.
               </Typography>
 
-              {pwMsg.text && <Alert severity={pwMsg.type as any} sx={{ mb: 2 }}>{pwMsg.text}</Alert>}
+              {pwMsg.text && <Alert severity={pwMsg.type || undefined} sx={{ mb: 2 }}>{pwMsg.text}</Alert>}
               
               <form onSubmit={handlePasswordUpdate}>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, maxWidth: 800 }}>

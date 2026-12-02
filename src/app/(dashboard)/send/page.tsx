@@ -1,16 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Grid, Paper, Box, Typography, TextField, Button, MenuItem, Alert, CircularProgress, Divider } from '@mui/material';
-import { Send, IdCard } from 'lucide-react';
+import { Send } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import PhonePreview from '@/components/ui/PhonePreview';
 import { smsService } from '@/lib/services/sms';
+import { countSegments } from '@/lib/sms';
+import type { SenderID } from '@/lib/types';
+import { apiError } from '@/lib/errors';
 
 const MAX_CHARS = 918;
-const SMS_UNIT = 160;
 
 export default function SendSMSPage() {
-  const [senderIds, setSenderIds] = useState<any[]>([]);
+  const [senderIds, setSenderIds] = useState<SenderID[]>([]);
   const [form, setForm] = useState({ sender_id: '', recipient: '', content: '' });
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
@@ -28,7 +30,8 @@ export default function SendSMSPage() {
   }, []);
 
   const charCount = form.content.length;
-  const units = Math.max(1, Math.ceil(charCount / SMS_UNIT));
+  const seg = countSegments(form.content);
+  const units = seg.segments;
   const senderName = senderIds.find(s => s.id === form.sender_id)?.name ?? 'DANDIA';
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -38,8 +41,8 @@ export default function SendSMSPage() {
       await smsService.sendSingle(form);
       setSuccess('Message sent successfully.');
       setForm(p => ({ ...p, recipient: '', content: '' }));
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to send. Check your unit balance.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to send. Check your unit balance.'));
     } finally {
       setLoading(false);
     }
@@ -101,7 +104,7 @@ export default function SendSMSPage() {
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                     <Typography variant="subtitle2">Message</Typography>
                     <Typography variant="caption" sx={{ color: charCount > MAX_CHARS ? 'error.main' : 'text.secondary' }}>
-                      {charCount}/{MAX_CHARS} · <strong>{units}</strong> unit{units !== 1 ? 's' : ''}
+                      {charCount}/{MAX_CHARS}{seg.encoding === 'Unicode' ? ' · Unicode' : ''} · <strong>{units}</strong> unit{units !== 1 ? 's' : ''}
                     </Typography>
                   </Box>
                   <TextField

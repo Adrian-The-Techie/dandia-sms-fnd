@@ -2,7 +2,8 @@ import api from '@/lib/api';
 
 export interface CreateUserPayload {
   email: string;
-  role: 'user' | 'org_admin';
+  /** Only a super admin may grant 'super_admin'; the API refuses it otherwise. */
+  role: 'user' | 'org_admin' | 'super_admin';
   organisation?: string;
   first_name?: string;
   last_name?: string;

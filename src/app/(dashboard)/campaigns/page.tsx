@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Box, Paper, Table, TableHead, TableRow, TableCell, TableBody,
-  Button, Typography, Dialog, DialogTitle, DialogContent,
+  Button, Dialog, DialogTitle, DialogContent,
   DialogActions, TextField, MenuItem, Alert, CircularProgress,
   IconButton, Tooltip, Divider
 } from '@mui/material';
@@ -13,14 +13,16 @@ import EmptyState from '@/components/ui/EmptyState';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { campaignsService } from '@/lib/services/campaigns';
 import { smsService } from '@/lib/services/sms';
+import { apiError } from '@/lib/errors';
+import { rows, type Campaign, type SenderID } from '@/lib/types';
 
 export default function CampaignsPage() {
-  const [campaigns, setCampaigns] = useState<any[]>([]);
-  const [senderIds, setSenderIds] = useState<any[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [senderIds, setSenderIds] = useState<SenderID[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
-  const [confirmSend, setConfirmSend] = useState<any>(null);
-  const [confirmDelete, setConfirmDelete] = useState<any>(null);
+  const [confirmSend, setConfirmSend] = useState<Campaign | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Campaign | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', sender_id: '', message_body: '', recipients: '', scheduled_at: '' });
@@ -28,14 +30,13 @@ export default function CampaignsPage() {
 
   const router = useRouter();
 
-  const load = () => {
-    setLoading(true);
+  const fetchAll = useCallback(() =>
     Promise.all([
-      campaignsService.list({ start_date: dates.start, end_date: dates.end }).then(r => setCampaigns(r.data.results ?? r.data)),
-      smsService.senderIds({ status: 'approved' }).then(r => setSenderIds(r.data.results ?? r.data)),
-    ]).finally(() => setLoading(false));
-  };
-  useEffect(load, [dates.start, dates.end]);
+      campaignsService.list({ start_date: dates.start, end_date: dates.end }).then(r => setCampaigns(rows<Campaign>(r.data))),
+      smsService.senderIds({ status: 'approved' }).then(r => setSenderIds(rows<SenderID>(r.data))),
+    ]).finally(() => setLoading(false)), [dates.start, dates.end]);
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+  const load = () => { setLoading(true); fetchAll(); };
 
   const handleCreate = async () => {
     setActionLoading(true); setError('');
@@ -50,8 +51,8 @@ export default function CampaignsPage() {
       setOpen(false);
       setForm({ name: '', sender_id: '', message_body: '', recipients: '', scheduled_at: '' });
       load();
-    } catch (err: any) {
-      setError(err.response?.data?.detail ?? 'Failed to create campaign.');
+    } catch (err) {
+      setError(apiError(err, 'Failed to create campaign.'));
     } finally {
       setActionLoading(false);
     }

@@ -10,36 +10,35 @@ import PageHeader from '@/components/ui/PageHeader';
 import StatusBadge from '@/components/ui/StatusBadge';
 import EmptyState from '@/components/ui/EmptyState';
 import { smsService } from '@/lib/services/sms';
+import { rows, type Message, type Paginated } from '@/lib/types';
 
 const PAGE_SIZE = 20;
 
 export default function HistoryPage() {
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [dates, setDates] = useState({ start: '', end: '' });
   const [loading, setLoading] = useState(true);
-  const [selectedMessage, setSelectedMessage] = useState<any>(null);
+  const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    smsService.messages({ status: status || undefined, start_date: dates.start, end_date: dates.end })
-      .then(r => {
-        const data = r.data.results ?? r.data;
-        const all = status || search
-          ? data.filter((m: any) =>
-              (!search || m.recipient.includes(search) || m.content.toLowerCase().includes(search.toLowerCase()))
-            )
-          : data;
-        setCount(r.data.count ?? all.length);
-        setMessages(all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
+  const fetchPage = useCallback(() => {
+    smsService.messages({
+      page, page_size: PAGE_SIZE, status: status || undefined,
+      search: search.trim() || undefined, start_date: dates.start, end_date: dates.end,
+    })
+      .then(({ data }: { data: Paginated<Message> | Message[] }) => {
+        const list = rows<Message>(data);
+        setMessages(list);
+        setCount(Array.isArray(data) ? list.length : data.count);
       })
+      .catch(() => { setMessages([]); setCount(0); })
       .finally(() => setLoading(false));
   }, [status, search, page, dates.start, dates.end]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { fetchPage(); }, [fetchPage]);
 
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 

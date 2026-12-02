@@ -10,6 +10,7 @@ import {
   Clock, Building2, Users, Settings, LogOut, Menu as MenuIcon,
   Bell, ChevronRight, IdCard, X
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
@@ -32,7 +33,7 @@ const ADMIN_NAV = [
   { label: 'Organisations', icon: Building2,        href: '/organisations', roles: ['super_admin'] },
 ];
 
-function NavItem({ label, icon: Icon, href, active }: { label: string; icon: any; href: string; active: boolean }) {
+function NavItem({ label, icon: Icon, href, active }: { label: string; icon: LucideIcon; href: string; active: boolean }) {
   return (
     <ListItem disablePadding sx={{ mb: 0.25 }}>
       <ListItemButton
